@@ -5,7 +5,7 @@ A performance-oriented [Serilog](https://serilog.net/) sink that sends log event
 ## Features
 
 - **Low allocation design** — writes JSON directly to a UTF-8 stream via `Utf8JsonWriter` and pooled buffers instead of intermediate strings
-- **Broad framework support** — targets `net481`, `netstandard2.0`, `net8.0`, `net9.0`, and `net10.0`
+- **Broad framework support** — targets `net481`, `netstandard2.0`, `net8.0`, `net9.0`, `net10.0`, and `net11.0`
 - **Batching with back-pressure** — configurable batch size, period, queue limit, and retry policy
 - **Distributed tracing** — optional `TraceId` / `SpanId` enrichment from `LogEvent` context
 - **Flexible labeling** — global static labels, property-to-label promotion, and automatic log-level labels
