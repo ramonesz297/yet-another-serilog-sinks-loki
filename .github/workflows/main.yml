@@ -3,21 +3,46 @@ name: Publish
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published stable release tag to retry (for example v4.1.0)
+        required: true
+        type: string
 
 jobs:
   publish:
+    if: github.event_name == 'release' || github.ref == 'refs/heads/master'
     name: build, pack & publish
     runs-on: ubuntu-latest
     environment:
       name: main
+    permissions:
+      contents: read
+      id-token: write
     steps:
+      - name: Verify release for manual retry
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::A stable release tag is required."
+            exit 1
+          fi
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease \
+            | jq -e '.isDraft == false and .isPrerelease == false' >/dev/null
+
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: | 
+          dotnet-version: |
             8.x
             9.x
             10.x
@@ -27,13 +52,28 @@ jobs:
         with:
           setAllVars: true
 
-      - run: echo "NBGV_NuGetPackageVersion $NBGV_NuGetPackageVersion $NBGV_SemVer2"
-
       - name: pack
-        run: dotnet pack ./src/Serilog.Sinks.Loki/Serilog.Sinks.Loki.csproj -c Release -o out --include-symbols --include-source -p:Version=$NBGV_SemVer2
+        env:
+          RETRY_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' ]]; then
+            if [[ "$NBGV_SemVer2" != "${RETRY_TAG#v}" || "$NBGV_GitCommitId" != "$(git rev-parse HEAD)" ]]; then
+              echo "::error::The package version or commit does not match the checked-out release."
+              exit 1
+            fi
+          fi
+          dotnet pack ./src/Serilog.Sinks.Loki/Serilog.Sinks.Loki.csproj -c Release -o out --include-symbols --include-source -p:Version="$NBGV_SemVer2"
+
+      - name: NuGet.org login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
+        id: nuget
+        with:
+          user: ramonesz297
 
       - name: publish
-        run: dotnet nuget push ./out/*.nupkg --source https://api.nuget.org/v3/index.json --api-key ${{secrets.NUGET_ACCESS_TOKEN}} --skip-duplicate
-        
+        env:
+          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push ./out/*.nupkg --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
+
       - name: publish-to-github
-        run: dotnet nuget push ./out/*.nupkg --source https://nuget.pkg.github.com/ramonesz297/index.json --api-key ${{secrets._GITHUB_PAT}} --skip-duplicate
+        run: dotnet nuget push ./out/*.nupkg --source https://nuget.pkg.github.com/ramonesz297/index.json --api-key ${{ secrets._GITHUB_PAT }} --skip-duplicate
