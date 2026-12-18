@@ -293,6 +293,51 @@ namespace Serilog.Sinks.Loki.Tests
         }
 
         [Fact]
+        public Task Should_add_property_of_custom_type_as_lable()
+        {
+            var logWriter = Create(new LokiSinkConfigurations()
+            {
+                HandleLogLevelAsLabel = false,
+                PropertiesAsLabels = ["tenant"]
+            });
+
+            var tenant = new LogEventProperty("tenant", new ScalarValue(new CustomScalar("tenant-1")));
+            var log1 = new LogEvent(_date, LogEventLevel.Information, null, _messageTemplateParser.Parse("log #1.1"), [tenant]);
+
+            logWriter.Write(_jsonWriter, [log1]);
+
+            _jsonWriter.Flush();
+
+            return Verify(StringifyJsonPayload());
+        }
+
+        [Fact]
+        public Task Should_write_logs_with_dictionary_parameter_of_custom_key_type()
+        {
+            var logWriter = Create();
+
+            var parameter = new DictionaryValue(new Dictionary<ScalarValue, LogEventPropertyValue>()
+            {
+                { new ScalarValue(new CustomScalar("Key1")), new ScalarValue("value1") },
+                { new ScalarValue(new CustomScalar("Key2")), new ScalarValue(42) }
+            });
+            LogEventProperty[] properties = [new LogEventProperty("Item", parameter)];
+
+            var log = new LogEvent(_date, LogEventLevel.Information, null, _messageTemplateParser.Parse("log with dictionary parameters {Item}"), properties);
+
+            logWriter.Write(_jsonWriter, [log]);
+
+            _jsonWriter.Flush();
+
+            return Verify(StringifyJsonPayload());
+        }
+
+        private sealed class CustomScalar(string value)
+        {
+            public override string ToString() => value;
+        }
+
+        [Fact]
         public Task Should_add_property_out_of_message_template()
         {
             var logWriter = Create(new LokiSinkConfigurations()

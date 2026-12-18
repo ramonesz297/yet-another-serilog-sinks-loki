@@ -90,7 +90,7 @@ namespace Serilog.Sinks.Loki.Internal
                 if (count <= 0)
                 {
                     Write(writer, value.ToString().AsSpan(), writeAsProperty);
-                    return false;
+                    return true;
                 }
 
                 var maxLength = checked(count);
