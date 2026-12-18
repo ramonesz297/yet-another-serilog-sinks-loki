@@ -48,6 +48,9 @@ namespace Serilog.Sinks.Loki.Internal
                 case ulong ulongValue:
                     writer.WriteNumberValue(ulongValue);
                     break;
+                case Guid guid:
+                    writer.WriteStringValue(guid);
+                    break;
                 case DateTime dateTimeValue:
                     writer.WriteStringValue(dateTimeValue);
                     break;

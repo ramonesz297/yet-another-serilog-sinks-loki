@@ -20,6 +20,7 @@ namespace Serilog.Sinks.Loki.Benchmark
         private LokiMessageWriter _writer = null!;
         private LogEvent[] _simpleEvents = [];
         private LogEvent[] _complexEvents = [];
+        private LogEvent[] _guidEvents = [];
 
         private static readonly int _intParam = 1;
         private static readonly string _stringParam = "Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium";
@@ -49,7 +50,7 @@ namespace Serilog.Sinks.Loki.Benchmark
         [GlobalSetup]
         public void GlobalSetup()
         {
-            var logger = new LoggerConfiguration().CreateLogger();
+            using var logger = new LoggerConfiguration().CreateLogger();
 
             var simple = new List<LogEvent>();
             var complex = new List<LogEvent>();
@@ -63,6 +64,14 @@ namespace Serilog.Sinks.Loki.Benchmark
 
             _simpleEvents = [.. simple];
             _complexEvents = [.. complex];
+
+            _guidEvents = new LogEvent[BatchSize];
+            for (int i = 0; i < BatchSize; i++)
+            {
+                LogEvent logEvent = logger.Create(LogEventLevel.Information, "Request completed");
+                logEvent.AddPropertyIfAbsent(new LogEventProperty("CorrelationId", new ScalarValue(Guid.NewGuid())));
+                _guidEvents[i] = logEvent;
+            }
 
             var comparer = new LokiLogEventComparer(new LokiSinkConfigurations
             {
@@ -82,6 +91,15 @@ namespace Serilog.Sinks.Loki.Benchmark
                 },
                 comparer,
                 new DefaultLokiExceptionFormatter());
+        }
+
+        [Benchmark]
+        public void Serialize_GuidEvents()
+        {
+            using var bufferWriter = new PooledByteBufferWriter(1024 * 4);
+            using var jsonWriter = new Utf8JsonWriter(bufferWriter);
+            _writer.Write(jsonWriter, _guidEvents);
+            jsonWriter.Flush();
         }
 
         [Benchmark(Baseline = true)]

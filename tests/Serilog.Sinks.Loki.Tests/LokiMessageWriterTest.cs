@@ -43,6 +43,25 @@ namespace Serilog.Sinks.Loki.Tests
         }
 
         [Theory]
+        [InlineData("abcdef12-3456-7890-abcd-ef1234567890")]
+        [InlineData("00000000-0000-0000-0000-000000000000")]
+        public void Should_write_guid_property_as_lowercase_hyphenated_string(string expected)
+        {
+            LogEventProperty property = new("CorrelationId", new ScalarValue(Guid.Parse(expected)));
+            MessageTemplate template = _messageTemplateParser.Parse("Request completed");
+            LogEvent log = new(_date, LogEventLevel.Information, null, template, [property]);
+
+            Create().Write(_jsonWriter, [log]);
+            _jsonWriter.Flush();
+
+            using JsonDocument payload = JsonDocument.Parse(_bufferWriter.WrittenMemory);
+            JsonElement entry = payload.RootElement.GetProperty("streams")[0].GetProperty("values")[0];
+            using JsonDocument body = JsonDocument.Parse(entry[1].GetString()!);
+
+            Assert.Equal(expected, body.RootElement.GetProperty("CorrelationId").GetString());
+        }
+
+        [Theory]
         [InlineData(LogEventLevel.Debug)]
         [InlineData(LogEventLevel.Information)]
         [InlineData(LogEventLevel.Verbose)]
